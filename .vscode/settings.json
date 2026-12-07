@@ -1,5 +1,7 @@
 {
     "[cpp]": {
+        "editor.defaultFormatter": "xaver.clang-format",
+        "editor.formatOnSave": true,
         "editor.inlineSuggest.enabled": false
     },
     "cmake.sourceDirectory": "${workspaceFolder}/src/ucds_diagnostics",

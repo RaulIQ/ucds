@@ -33,5 +33,6 @@ if(BUILD_TESTING)
 endif()
 
 target_compile_features(mock_imu_publisher PRIVATE cxx_std_23)
+target_compile_features(sensor_health_monitor PRIVATE cxx_std_23)
 
 ament_package()
