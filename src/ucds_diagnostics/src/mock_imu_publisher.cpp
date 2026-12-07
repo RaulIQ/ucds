@@ -13,7 +13,7 @@ public:
   MockImuPublisher()
   : Node("mock_imu_publisher")
   {
-    publisher_ = this->create_publisher<sensor_msgs::msg::Imu>("/imu/data", 10);
+    publisher_ = this->create_publisher<sensor_msgs::msg::Imu>("/imu/data", rclcpp::SensorDataQoS());
     auto timer_callback =
       [this]() -> void {
         sensor_msgs::msg::Imu message;
