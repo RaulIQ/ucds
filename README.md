@@ -24,3 +24,22 @@ colcon build
 source install/setup.bash
 ros2 pkg prefix ucds_diagnostics
 ```
+
+## Run the mock IMU publisher
+
+The node publishes synthetic data for a stationary IMU at 100 Hz on `/imu/data`.
+From `/workspace/ucds` inside the development container, build and run it.
+
+```bash
+colcon build --packages-select ucds_diagnostics
+source install/setup.bash
+ros2 run ucds_diagnostics mock_imu_publisher
+```
+
+In a second terminal in the same container, run the following command and check
+that it prints `sensor_msgs/msg/Imu` messages with frame `imu_link`.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+ros2 topic echo /imu/data
+```

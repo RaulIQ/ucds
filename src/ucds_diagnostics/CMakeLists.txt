@@ -11,6 +11,10 @@ find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(diagnostic_msgs REQUIRED)
 
+add_executable(mock_imu_publisher src/mock_imu_publisher.cpp)
+ament_target_dependencies(mock_imu_publisher rclcpp sensor_msgs)
+install(TARGETS mock_imu_publisher DESTINATION lib/${PROJECT_NAME})
+
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
