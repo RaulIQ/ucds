@@ -3,5 +3,12 @@
     "dockerComposeFile": "../compose.yaml",
     "service": "dev",
     "workspaceFolder": "/workspace/ucds",
-    "postCreateCommand": "line='source /opt/ros/jazzy/setup.bash' && { grep -qxF \"$line\" ~/.bashrc || echo \"$line\" >> ~/.bashrc; }"
+    "postCreateCommand": "line='source /opt/ros/jazzy/setup.bash' && { grep -qxF \"$line\" ~/.bashrc || echo \"$line\" >> ~/.bashrc; }",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools-themes"
+            ]
+        }
+    }
 }

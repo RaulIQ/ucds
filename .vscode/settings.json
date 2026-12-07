@@ -1,4 +1,7 @@
 {
+    "[cpp]": {
+        "editor.inlineSuggest.enabled": false
+    },
     "cmake.sourceDirectory": "${workspaceFolder}/src/ucds_diagnostics",
     "C_Cpp.intelliSenseEngine": "default",
     "C_Cpp.default.compilerPath": "/usr/bin/g++",
