@@ -14,3 +14,13 @@ docker compose run --rm dev
 
 In the container, run `ros2 --help` to verify that the ROS 2 CLI is available.
 Compose mounts the local checkout at `/workspace/ucds`, so edits on the host are visible in the container immediately.
+
+## Build the ROS 2 workspace
+
+The repository root is the workspace, and `src/` contains the `ucds_diagnostics` package. From `/workspace/ucds` inside the development container, build the workspace and confirm that ROS 2 can find the package.
+
+```bash
+colcon build
+source install/setup.bash
+ros2 pkg prefix ucds_diagnostics
+```
