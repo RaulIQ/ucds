@@ -27,4 +27,6 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
+target_compile_features(mock_imu_publisher PRIVATE cxx_std_23)
+
 ament_package()
