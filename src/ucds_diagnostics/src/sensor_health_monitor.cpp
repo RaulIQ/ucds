@@ -8,7 +8,7 @@
 using namespace std::chrono_literals;
 
 class SensorHealthMonitor : public rclcpp::Node {
-  public:
+    public:
     SensorHealthMonitor() : Node("sensor_health_monitor") {
         auto subscription_callback =
             [this](sensor_msgs::msg::Imu::UniquePtr msg) -> void {
@@ -23,7 +23,7 @@ class SensorHealthMonitor : public rclcpp::Node {
 
         auto timer_callback = [this]() -> void {
             RCLCPP_INFO_STREAM(this->get_logger(),
-                               "Publishing: " << message_count_);
+                               "Received messages: " << message_count_);
             auto freq = calculate_frequency_();
             RCLCPP_INFO_STREAM(this->get_logger(), "Freq: " << freq);
             if (last_received_at_.has_value()) {
@@ -35,7 +35,9 @@ class SensorHealthMonitor : public rclcpp::Node {
                 RCLCPP_INFO_STREAM(this->get_logger(),
                                    "Last message age: " << age_ms << " ms");
             } else {
-                RCLCPP_INFO_STREAM(this->get_logger(), "Last message age: Nan");
+                RCLCPP_INFO_STREAM(
+                    this->get_logger(),
+                    "Last message age: N/A (no messages received)");
             }
 
             RCLCPP_INFO_STREAM(this->get_logger(),
@@ -44,7 +46,7 @@ class SensorHealthMonitor : public rclcpp::Node {
         timer_ = this->create_wall_timer(1000ms, timer_callback);
     }
 
-  private:
+    private:
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr subscription_;
     rclcpp::TimerBase::SharedPtr timer_;
     uint64_t message_count_{0};
@@ -53,30 +55,25 @@ class SensorHealthMonitor : public rclcpp::Node {
     uint64_t invalid_message_count_{0};
 
     std::optional<std::chrono::steady_clock::time_point> last_received_at_;
-    std::optional<std::chrono::steady_clock::time_point> last_report_at_;
+    std::chrono::steady_clock::time_point last_report_at_{
+        std::chrono::steady_clock::now()};
 
     double calculate_frequency_() {
         const auto now = std::chrono::steady_clock::now();
 
-        if (last_report_at_.has_value()) {
-            std::optional<double> dt =
-                std::chrono::duration<double>(now - last_report_at_.value())
-                    .count();
+        const double dt =
+            std::chrono::duration<double>(now - last_report_at_).count();
 
-            if (dt <= 0.0) {
-                return 0.0;
-            }
-
-            const double freq =
-                (message_count_ - previous_message_count_) / dt.value();
-
-            last_report_at_ = now;
-            previous_message_count_ = message_count_;
-
-            return freq;
-        } else {
+        if (dt <= 0.0) {
             return 0.0;
         }
+
+        const double freq = (message_count_ - previous_message_count_) / dt;
+
+        last_report_at_ = now;
+        previous_message_count_ = message_count_;
+
+        return freq;
     }
 
     bool is_valid_imu_(const sensor_msgs::msg::Imu &msg) const {
