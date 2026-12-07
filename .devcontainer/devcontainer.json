@@ -1,0 +1,7 @@
+{
+    "name": "UCDS (ROS 2 Jazzy)",
+    "dockerComposeFile": "../compose.yaml",
+    "service": "dev",
+    "workspaceFolder": "/workspace/ucds",
+    "postCreateCommand": "line='source /opt/ros/jazzy/setup.bash' && { grep -qxF \"$line\" ~/.bashrc || echo \"$line\" >> ~/.bashrc; }"
+}
