@@ -5,34 +5,78 @@
 #include <cstdint>
 #include <optional>
 
+#include <mutex>
+#include <thread>
+
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 
 using namespace std::chrono_literals;
 
+struct SensorState {
+    std::uint64_t message_count{0};
+    std::uint64_t invalid_message_count{0};
+
+    std::optional<std::chrono::steady_clock::time_point> last_received_at;
+};
+
+class SensorStateTracker {
+    public:
+    SensorState get_state() {
+        std::lock_guard<std::mutex> guard(shared_state_mutex_);
+        return state;
+    }
+
+    void record_message(bool is_valid) {
+        std::lock_guard<std::mutex> guard(shared_state_mutex_);
+
+        state.message_count++;
+        state.last_received_at = std::chrono::steady_clock::now();
+
+        if (!is_valid) {
+            state.invalid_message_count++;
+        }
+    }
+
+    private:
+    SensorState state;
+    std::mutex shared_state_mutex_;
+};
+
 class SensorHealthMonitor : public rclcpp::Node {
     public:
     SensorHealthMonitor() : Node("sensor_health_monitor") {
+
+        subscriber_group_ =
+            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+        timer_group_ =
+            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+
+        rclcpp::SubscriptionOptions options;
+        options.callback_group = subscriber_group_;
+
         auto subscription_callback =
             [this](sensor_msgs::msg::Imu::UniquePtr msg) -> void {
-            message_count_++;
-            last_received_at_ = std::chrono::steady_clock::now();
-            if (!is_valid_imu_(*msg)) {
-                invalid_message_count_++;
-            }
+            const bool is_valid = is_valid_imu_(*msg);
+
+            tracker.record_message(is_valid);
         };
         subscription_ = this->create_subscription<sensor_msgs::msg::Imu>(
-            "/imu/data", rclcpp::SensorDataQoS(), subscription_callback);
+            "/imu/data", rclcpp::SensorDataQoS(), subscription_callback,
+            options);
 
         auto timer_callback = [this]() -> void {
+            auto snapshot = tracker.get_state();
+            auto freq = calculate_frequency_(snapshot);
+
             RCLCPP_INFO_STREAM(this->get_logger(),
-                               "Received messages: " << message_count_);
-            auto freq = calculate_frequency_();
+                               "Received messages: " << snapshot.message_count);
             RCLCPP_INFO_STREAM(this->get_logger(), "Freq: " << freq);
-            if (last_received_at_.has_value()) {
+
+            if (snapshot.last_received_at.has_value()) {
                 const double age_ms = std::chrono::duration<double, std::milli>(
                                           std::chrono::steady_clock::now() -
-                                          last_received_at_.value())
+                                          snapshot.last_received_at.value())
                                           .count();
 
                 RCLCPP_INFO_STREAM(this->get_logger(),
@@ -43,25 +87,30 @@ class SensorHealthMonitor : public rclcpp::Node {
                     "Last message age: N/A (no messages received)");
             }
 
-            RCLCPP_INFO_STREAM(this->get_logger(),
-                               "Invalid messages: " << invalid_message_count_);
+            RCLCPP_INFO_STREAM(
+                this->get_logger(),
+                "Invalid messages: " << snapshot.invalid_message_count);
+
+            std::this_thread::sleep_for(500ms);
         };
-        timer_ = this->create_wall_timer(1000ms, timer_callback);
+        timer_ = this->create_wall_timer(1000ms, timer_callback, timer_group_);
     }
 
     private:
+    rclcpp::CallbackGroup::SharedPtr subscriber_group_;
+    rclcpp::CallbackGroup::SharedPtr timer_group_;
+
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr subscription_;
     rclcpp::TimerBase::SharedPtr timer_;
-    uint64_t message_count_{0};
+
+    SensorStateTracker tracker;
+
     uint64_t previous_message_count_{0};
 
-    uint64_t invalid_message_count_{0};
-
-    std::optional<std::chrono::steady_clock::time_point> last_received_at_;
     std::chrono::steady_clock::time_point last_report_at_{
         std::chrono::steady_clock::now()};
 
-    double calculate_frequency_() {
+    double calculate_frequency_(SensorState &snapshot) {
         const auto now = std::chrono::steady_clock::now();
 
         const double dt =
@@ -71,10 +120,12 @@ class SensorHealthMonitor : public rclcpp::Node {
             return 0.0;
         }
 
-        const double freq = (message_count_ - previous_message_count_) / dt;
+        auto message_count = snapshot.message_count;
+
+        const double freq = (message_count - previous_message_count_) / dt;
 
         last_report_at_ = now;
-        previous_message_count_ = message_count_;
+        previous_message_count_ = message_count;
 
         return freq;
     }
@@ -99,9 +150,17 @@ class SensorHealthMonitor : public rclcpp::Node {
     }
 };
 
-int main(int argc, char *argv[]) {
+int main(int argc, char **argv) {
     rclcpp::init(argc, argv);
-    rclcpp::spin(std::make_shared<SensorHealthMonitor>());
+
+    auto node = std::make_shared<SensorHealthMonitor>();
+
+    rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{},
+                                                      2);
+
+    executor.add_node(node);
+    executor.spin();
+
     rclcpp::shutdown();
     return 0;
 }
