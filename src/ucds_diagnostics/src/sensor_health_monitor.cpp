@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -40,31 +41,16 @@ class SensorStateTracker {
         state.last_received_at = std::chrono::steady_clock::now();
         state.last_latency_ms = latency_ms;
 
-        if (state.last_latency_ms.has_value()) {
+        if (latency_ms.has_value()) {
+            const auto latency = latency_ms.value();
             state.latency_sample_count++;
-        }
-
-        if (state.min_latency_ms.has_value()) {
             state.min_latency_ms =
-                min(state.min_latency_ms.value(), latency_ms.value());
-        } else {
-            state.min_latency_ms = latency_ms;
-        }
-
-        if (state.max_latency_ms.has_value()) {
+                std::min(state.min_latency_ms.value_or(latency), latency);
             state.max_latency_ms =
-                max(state.max_latency_ms.value(), latency_ms.value());
-        } else {
-            state.max_latency_ms = latency_ms;
-        }
-
-        if (state.avg_latency_ms.has_value()) {
+                std::max(state.max_latency_ms.value_or(latency), latency);
+            const auto average = state.avg_latency_ms.value_or(latency);
             state.avg_latency_ms =
-                state.avg_latency_ms.value() +
-                (latency_ms.value() - state.avg_latency_ms.value()) /
-                    state.latency_sample_count;
-        } else {
-            state.avg_latency_ms = latency_ms;
+                average + (latency - average) / state.latency_sample_count;
         }
 
         if (!is_valid) {
@@ -141,7 +127,11 @@ class SensorHealthMonitor : public rclcpp::Node {
                     this->get_logger(),
                     "Last latency: "
                         << snapshot.last_latency_ms.value().count());
+            } else {
+                RCLCPP_INFO_STREAM(this->get_logger(), "Last latency: N/A");
+            }
 
+            if (snapshot.latency_sample_count > 0) {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Min latency: " << snapshot.min_latency_ms.value().count());
@@ -153,9 +143,6 @@ class SensorHealthMonitor : public rclcpp::Node {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Avg latency: " << snapshot.avg_latency_ms.value().count());
-            } else {
-                RCLCPP_INFO_STREAM(this->get_logger(),
-                                   "Last latency: N/A (no messages received)");
             }
 
             RCLCPP_INFO_STREAM(this->get_logger(), " ");
