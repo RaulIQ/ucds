@@ -18,6 +18,7 @@ using Milliseconds = std::chrono::duration<double, std::milli>;
 struct SensorState {
     std::uint64_t message_count{0};
     std::uint64_t invalid_message_count{0};
+    std::uint64_t latency_sample_count{0};
     std::optional<Milliseconds> last_latency_ms;
     std::optional<Milliseconds> min_latency_ms;
     std::optional<Milliseconds> max_latency_ms;
@@ -32,31 +33,36 @@ class SensorStateTracker {
         return state;
     }
 
-    void record_message(bool is_valid, Milliseconds latency_ms) {
+    void record_message(bool is_valid, std::optional<Milliseconds> latency_ms) {
         std::lock_guard<std::mutex> guard(shared_state_mutex_);
 
         state.message_count++;
         state.last_received_at = std::chrono::steady_clock::now();
         state.last_latency_ms = latency_ms;
 
+        if (state.last_latency_ms.has_value()) {
+            state.latency_sample_count++;
+        }
+
         if (state.min_latency_ms.has_value()) {
             state.min_latency_ms =
-                min(state.min_latency_ms.value(), latency_ms);
+                min(state.min_latency_ms.value(), latency_ms.value());
         } else {
             state.min_latency_ms = latency_ms;
         }
 
         if (state.max_latency_ms.has_value()) {
             state.max_latency_ms =
-                max(state.max_latency_ms.value(), latency_ms);
+                max(state.max_latency_ms.value(), latency_ms.value());
         } else {
             state.max_latency_ms = latency_ms;
         }
 
         if (state.avg_latency_ms.has_value()) {
-            state.avg_latency_ms = state.avg_latency_ms.value() +
-                                   (latency_ms - state.avg_latency_ms.value()) /
-                                       state.message_count;
+            state.avg_latency_ms =
+                state.avg_latency_ms.value() +
+                (latency_ms.value() - state.avg_latency_ms.value()) /
+                    state.latency_sample_count;
         } else {
             state.avg_latency_ms = latency_ms;
         }
@@ -85,13 +91,18 @@ class SensorHealthMonitor : public rclcpp::Node {
 
         auto subscription_callback =
             [this](sensor_msgs::msg::Imu::UniquePtr msg) -> void {
-            const bool is_valid = is_valid_imu_(*msg);
-            rclcpp::Time stamp = (*msg).header.stamp;
             rclcpp::Time now_stamp = this->get_clock()->now();
+            rclcpp::Time stamp = (*msg).header.stamp;
+            const bool is_valid = is_valid_imu_(*msg);
 
             Milliseconds latency_ms = std::chrono::duration_cast<Milliseconds>(
                 std::chrono::nanoseconds((now_stamp - stamp).nanoseconds()));
-            tracker.record_message(is_valid, latency_ms);
+
+            if (latency_ms >= Milliseconds{0.0}) {
+                tracker.record_message(is_valid, latency_ms);
+            } else {
+                tracker.record_message(is_valid, std::nullopt);
+            }
         };
         subscription_ = this->create_subscription<sensor_msgs::msg::Imu>(
             "/imu/data", rclcpp::SensorDataQoS(), subscription_callback,
