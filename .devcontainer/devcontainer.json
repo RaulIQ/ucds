@@ -7,9 +7,13 @@
     "customizations": {
         "vscode": {
             "extensions": [
+                "ms-vscode.cpptools",
                 "ms-vscode.cpptools-themes",
                 "xaver.clang-format"
-            ]
+            ],
+            "settings": {
+                "clang-format.executable": "/usr/bin/clang-format"
+            }
         }
     }
 }

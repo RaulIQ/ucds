@@ -1,3 +1,7 @@
 /build/
 /install/
 /log/
+.devcontainer/devcontainer.json
+.vscode/settings.json
+.devcontainer/devcontainer.json
+.vscode/settings.json
