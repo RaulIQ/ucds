@@ -14,6 +14,8 @@
 
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
 
+#include <exception>
+
 using namespace std::chrono_literals;
 
 using Milliseconds = std::chrono::duration<double, std::milli>;
@@ -155,12 +157,6 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     };
 
     void create_subscription_() {
-        subscriber_group_ =
-            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
-
-        rclcpp::SubscriptionOptions options;
-        options.callback_group = subscriber_group_;
-
         auto subscription_callback =
             [this](sensor_msgs::msg::Imu::UniquePtr msg) -> void {
             rclcpp::Time now_stamp = this->get_clock()->now();
@@ -177,10 +173,6 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     };
 
     void create_diagnostic_timer_() {
-
-        timer_group_ =
-            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
-
         auto timer_callback = [this]() -> void {
             auto snapshot = tracker.get_state();
             auto freq = calculate_frequency_(snapshot);
