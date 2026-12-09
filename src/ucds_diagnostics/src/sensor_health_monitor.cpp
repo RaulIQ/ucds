@@ -21,8 +21,8 @@ struct SensorState {
     std::uint64_t invalid_message_count{0};
     std::uint64_t latency_sample_count{0};
     std::optional<Milliseconds> last_latency_ms;
-    std::optional<Milliseconds> min_latency_ms;
-    std::optional<Milliseconds> max_latency_ms;
+    std::optional<Milliseconds> min_latency_spread_ms;
+    std::optional<Milliseconds> max_latency_spread_ms;
     std::optional<Milliseconds> avg_latency_ms;
     std::optional<std::chrono::steady_clock::time_point> last_received_at;
 };
@@ -37,6 +37,10 @@ class SensorStateTracker {
     void record_message(bool is_valid, std::optional<Milliseconds> latency_ms) {
         std::lock_guard<std::mutex> guard(shared_state_mutex_);
 
+        const auto abs_less = [](auto a, auto b) {
+            return std::chrono::abs(a) < std::chrono::abs(b);
+        };
+
         state.message_count++;
         state.last_received_at = std::chrono::steady_clock::now();
         state.last_latency_ms = latency_ms;
@@ -44,10 +48,13 @@ class SensorStateTracker {
         if (latency_ms.has_value()) {
             const auto latency = latency_ms.value();
             state.latency_sample_count++;
-            state.min_latency_ms =
-                std::min(state.min_latency_ms.value_or(latency), latency);
-            state.max_latency_ms =
-                std::max(state.max_latency_ms.value_or(latency), latency);
+            state.min_latency_spread_ms =
+                std::min(state.min_latency_spread_ms.value_or(latency), latency,
+                         abs_less);
+
+            state.max_latency_spread_ms =
+                std::max(state.max_latency_spread_ms.value_or(latency), latency,
+                         abs_less);
             const auto average = state.avg_latency_ms.value_or(latency);
             state.avg_latency_ms =
                 average + (latency - average) / state.latency_sample_count;
@@ -84,11 +91,7 @@ class SensorHealthMonitor : public rclcpp::Node {
             Milliseconds latency_ms = std::chrono::duration_cast<Milliseconds>(
                 std::chrono::nanoseconds((now_stamp - stamp).nanoseconds()));
 
-            if (latency_ms >= Milliseconds{0.0}) {
-                tracker.record_message(is_valid, latency_ms);
-            } else {
-                tracker.record_message(is_valid, std::nullopt);
-            }
+            tracker.record_message(is_valid, latency_ms);
         };
         subscription_ = this->create_subscription<sensor_msgs::msg::Imu>(
             "/imu/data", rclcpp::SensorDataQoS(), subscription_callback,
@@ -126,7 +129,7 @@ class SensorHealthMonitor : public rclcpp::Node {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Last latency: "
-                        << snapshot.last_latency_ms.value().count());
+                        << snapshot.last_latency_ms.value().count() << " ms");
             } else {
                 RCLCPP_INFO_STREAM(this->get_logger(), "Last latency: N/A");
             }
@@ -134,15 +137,18 @@ class SensorHealthMonitor : public rclcpp::Node {
             if (snapshot.latency_sample_count > 0) {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Min latency: " << snapshot.min_latency_ms.value().count());
+                    "Min latency spread: "
+                        << snapshot.min_latency_spread_ms.value().count() << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Max latency: " << snapshot.max_latency_ms.value().count());
+                    "Max latency spread: "
+                        << snapshot.max_latency_spread_ms.value().count() << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Avg latency: " << snapshot.avg_latency_ms.value().count());
+                    "Avg latency: "
+                        << snapshot.avg_latency_ms.value().count() << " ms");
             }
 
             RCLCPP_INFO_STREAM(this->get_logger(), " ");

@@ -7,3 +7,9 @@ services:
       - .:/workspace/ucds
     stdin_open: true
     tty: true
+
+  ardupilot:
+    build:
+      context: ./docker/ardupilot
+    stdin_open: true
+    tty: true
