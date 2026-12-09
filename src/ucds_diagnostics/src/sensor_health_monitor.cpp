@@ -12,6 +12,10 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 
+#include <rclcpp_lifecycle/lifecycle_node.hpp>
+
+#include <exception>
+
 using namespace std::chrono_literals;
 
 using Milliseconds = std::chrono::duration<double, std::milli>;
@@ -65,23 +69,94 @@ class SensorStateTracker {
         }
     }
 
+    void reset_state() {
+        std::lock_guard<std::mutex> guard(shared_state_mutex_);
+        state = SensorState{};
+    };
+
     private:
     SensorState state;
     std::mutex shared_state_mutex_;
 };
 
-class SensorHealthMonitor : public rclcpp::Node {
+class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     public:
-    SensorHealthMonitor() : Node("sensor_health_monitor") {
+    using CallbackReturn = rclcpp_lifecycle::node_interfaces::
+        LifecycleNodeInterface::CallbackReturn;
 
-        subscriber_group_ =
-            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
-        timer_group_ =
-            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+    using State = rclcpp_lifecycle::State;
+    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {}
 
-        rclcpp::SubscriptionOptions options;
-        options.callback_group = subscriber_group_;
+    CallbackReturn on_configure(const State &) override {
+        RCLCPP_INFO(get_logger(), "Configuring sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
 
+    CallbackReturn on_activate(const State &) override {
+        try {
+            this->reset_statistics_();
+            this->create_subscription_();
+            this->create_diagnostic_timer_();
+
+            RCLCPP_INFO(get_logger(), "Activating sensor health monitor");
+            return CallbackReturn::SUCCESS;
+        } catch (const std::exception &e) {
+            RCLCPP_ERROR(get_logger(),
+                         "Failed to activate sensor health monitor (%s)",
+                         e.what());
+            this->release_resources_();
+            return CallbackReturn::FAILURE;
+        }
+    }
+
+    CallbackReturn on_deactivate(const State &) override {
+        this->release_resources_();
+        RCLCPP_INFO(get_logger(), "Deactivating sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
+
+    CallbackReturn on_cleanup(const State &) override {
+        this->release_resources_();
+        this->reset_statistics_();
+        RCLCPP_INFO(get_logger(), "Cleaning up sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
+
+    CallbackReturn on_shutdown(const State &) override {
+        this->release_resources_();
+        RCLCPP_INFO(get_logger(), "Shutting down sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
+
+    private:
+    rclcpp::CallbackGroup::SharedPtr subscriber_group_;
+    rclcpp::CallbackGroup::SharedPtr timer_group_;
+
+    rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr subscription_;
+    rclcpp::TimerBase::SharedPtr timer_;
+
+    SensorStateTracker tracker;
+
+    uint64_t previous_message_count_{0};
+
+    std::chrono::steady_clock::time_point last_report_at_{
+        std::chrono::steady_clock::now()};
+
+    void release_resources_() {
+        if (timer_) {
+            timer_->cancel();
+            timer_.reset();
+        }
+        subscription_.reset();
+    };
+
+    void reset_statistics_() {
+        this->tracker.reset_state();
+        previous_message_count_ = 0;
+        last_report_at_ = std::chrono::steady_clock::now();
+    };
+
+    void create_subscription_() {
         auto subscription_callback =
             [this](sensor_msgs::msg::Imu::UniquePtr msg) -> void {
             rclcpp::Time now_stamp = this->get_clock()->now();
@@ -94,9 +169,10 @@ class SensorHealthMonitor : public rclcpp::Node {
             tracker.record_message(is_valid, latency_ms);
         };
         subscription_ = this->create_subscription<sensor_msgs::msg::Imu>(
-            "/imu/data", rclcpp::SensorDataQoS(), subscription_callback,
-            options);
+            "/imu/data", rclcpp::SensorDataQoS(), subscription_callback);
+    };
 
+    void create_diagnostic_timer_() {
         auto timer_callback = [this]() -> void {
             auto snapshot = tracker.get_state();
             auto freq = calculate_frequency_(snapshot);
@@ -128,8 +204,8 @@ class SensorHealthMonitor : public rclcpp::Node {
             if (snapshot.last_latency_ms.has_value()) {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Last latency: "
-                        << snapshot.last_latency_ms.value().count() << " ms");
+                    "Last latency: " << snapshot.last_latency_ms.value().count()
+                                     << " ms");
             } else {
                 RCLCPP_INFO_STREAM(this->get_logger(), "Last latency: N/A");
             }
@@ -138,37 +214,25 @@ class SensorHealthMonitor : public rclcpp::Node {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Min latency spread: "
-                        << snapshot.min_latency_spread_ms.value().count() << " ms");
+                        << snapshot.min_latency_spread_ms.value().count()
+                        << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Max latency spread: "
-                        << snapshot.max_latency_spread_ms.value().count() << " ms");
+                        << snapshot.max_latency_spread_ms.value().count()
+                        << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Avg latency: "
-                        << snapshot.avg_latency_ms.value().count() << " ms");
+                    "Avg latency: " << snapshot.avg_latency_ms.value().count()
+                                    << " ms");
             }
 
             RCLCPP_INFO_STREAM(this->get_logger(), " ");
         };
-        timer_ = this->create_wall_timer(1000ms, timer_callback, timer_group_);
-    }
-
-    private:
-    rclcpp::CallbackGroup::SharedPtr subscriber_group_;
-    rclcpp::CallbackGroup::SharedPtr timer_group_;
-
-    rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr subscription_;
-    rclcpp::TimerBase::SharedPtr timer_;
-
-    SensorStateTracker tracker;
-
-    uint64_t previous_message_count_{0};
-
-    std::chrono::steady_clock::time_point last_report_at_{
-        std::chrono::steady_clock::now()};
+        timer_ = this->create_wall_timer(1000ms, timer_callback);
+    };
 
     double calculate_frequency_(SensorState &snapshot) {
         const auto now = std::chrono::steady_clock::now();
@@ -215,10 +279,9 @@ int main(int argc, char **argv) {
 
     auto node = std::make_shared<SensorHealthMonitor>();
 
-    rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{},
-                                                      2);
+    rclcpp::executors::SingleThreadedExecutor executor{};
 
-    executor.add_node(node);
+    executor.add_node(node->get_node_base_interface());
     executor.spin();
 
     rclcpp::shutdown();
