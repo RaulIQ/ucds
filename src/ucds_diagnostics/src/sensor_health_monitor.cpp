@@ -12,6 +12,8 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 
+#include <rclcpp_lifecycle/lifecycle_node.hpp>
+
 using namespace std::chrono_literals;
 
 using Milliseconds = std::chrono::duration<double, std::milli>;
@@ -70,9 +72,13 @@ class SensorStateTracker {
     std::mutex shared_state_mutex_;
 };
 
-class SensorHealthMonitor : public rclcpp::Node {
+class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     public:
-    SensorHealthMonitor() : Node("sensor_health_monitor") {
+    using CallbackReturn = rclcpp_lifecycle::node_interfaces::
+        LifecycleNodeInterface::CallbackReturn;
+
+    using State = rclcpp_lifecycle::State;
+    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {
 
         subscriber_group_ =
             create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
@@ -128,8 +134,8 @@ class SensorHealthMonitor : public rclcpp::Node {
             if (snapshot.last_latency_ms.has_value()) {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Last latency: "
-                        << snapshot.last_latency_ms.value().count() << " ms");
+                    "Last latency: " << snapshot.last_latency_ms.value().count()
+                                     << " ms");
             } else {
                 RCLCPP_INFO_STREAM(this->get_logger(), "Last latency: N/A");
             }
@@ -138,22 +144,49 @@ class SensorHealthMonitor : public rclcpp::Node {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Min latency spread: "
-                        << snapshot.min_latency_spread_ms.value().count() << " ms");
+                        << snapshot.min_latency_spread_ms.value().count()
+                        << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Max latency spread: "
-                        << snapshot.max_latency_spread_ms.value().count() << " ms");
+                        << snapshot.max_latency_spread_ms.value().count()
+                        << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Avg latency: "
-                        << snapshot.avg_latency_ms.value().count() << " ms");
+                    "Avg latency: " << snapshot.avg_latency_ms.value().count()
+                                    << " ms");
             }
 
             RCLCPP_INFO_STREAM(this->get_logger(), " ");
         };
         timer_ = this->create_wall_timer(1000ms, timer_callback, timer_group_);
+    }
+
+    CallbackReturn on_configure(const State &) override {
+        RCLCPP_INFO(get_logger(), "Configuring sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
+
+    CallbackReturn on_activate(const State &) override {
+        RCLCPP_INFO(get_logger(), "Activating sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
+
+    CallbackReturn on_deactivate(const State &) override {
+        RCLCPP_INFO(get_logger(), "Deactivating sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
+
+    CallbackReturn on_cleanup(const State &) override {
+        RCLCPP_INFO(get_logger(), "Cleaning up sensor health monitor");
+        return CallbackReturn::SUCCESS;
+    }
+
+    CallbackReturn on_shutdown(const State &) override {
+        RCLCPP_INFO(get_logger(), "Shutting down sensor health monitor");
+        return CallbackReturn::SUCCESS;
     }
 
     private:
@@ -215,10 +248,9 @@ int main(int argc, char **argv) {
 
     auto node = std::make_shared<SensorHealthMonitor>();
 
-    rclcpp::executors::MultiThreadedExecutor executor(rclcpp::ExecutorOptions{},
-                                                      2);
+    rclcpp::executors::SingleThreadedExecutor executor{};
 
-    executor.add_node(node);
+    executor.add_node(node->get_node_base_interface());
     executor.spin();
 
     rclcpp::shutdown();
