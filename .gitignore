@@ -4,3 +4,4 @@
 /build-tsan/
 /install-tsan/
 /log-tsan/
+/.devcontainer/devcontainer.json
