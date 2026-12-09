@@ -87,11 +87,11 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
 
     using State = rclcpp_lifecycle::State;
     SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {
-        declare_parameter<std::string>("imu_topic", "/imu/data");
-
         callback_handle_ = add_on_set_parameters_callback(
             std::bind(&SensorHealthMonitor::parameters_callback, this,
                       std::placeholders::_1));
+
+        declare_parameter<std::string>("imu_topic", "/imu/data");
     }
 
     CallbackReturn on_configure(const State &) override {
