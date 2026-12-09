@@ -85,7 +85,9 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
         LifecycleNodeInterface::CallbackReturn;
 
     using State = rclcpp_lifecycle::State;
-    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {}
+    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {
+        declare_parameter<std::string>("imu_topic", "/imu/data");
+    }
 
     CallbackReturn on_configure(const State &) override {
         RCLCPP_INFO(get_logger(), "Configuring sensor health monitor");
@@ -169,7 +171,8 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
             tracker.record_message(is_valid, latency_ms);
         };
         subscription_ = this->create_subscription<sensor_msgs::msg::Imu>(
-            "/imu/data", rclcpp::SensorDataQoS(), subscription_callback);
+            get_parameter("imu_topic").as_string(), rclcpp::SensorDataQoS(),
+            subscription_callback);
     };
 
     void create_diagnostic_timer_() {
