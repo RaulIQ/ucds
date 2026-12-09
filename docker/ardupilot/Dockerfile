@@ -39,4 +39,7 @@ RUN DO_AP_STM_ENV=0 \
 
 ENV PATH="/home/ardupilot/.local/bin:${PATH}"
 
+RUN ./waf configure --board sitl \
+    && ./waf copter
+
 CMD ["bash"]
