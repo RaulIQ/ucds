@@ -50,7 +50,7 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
-target_compile_features(mock_imu_publisher PRIVATE cxx_std_23)
-target_compile_features(sensor_health_monitor PRIVATE cxx_std_23)
+target_compile_features(mock_imu_component PRIVATE cxx_std_23)
+target_compile_features(sensor_health_component PRIVATE cxx_std_23)
 
 ament_package()
