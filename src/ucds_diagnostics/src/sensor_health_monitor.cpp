@@ -129,7 +129,7 @@ class SensorHealthMonitor : public rclcpp::Node {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Last latency: "
-                        << snapshot.last_latency_ms.value().count());
+                        << snapshot.last_latency_ms.value().count() << " ms");
             } else {
                 RCLCPP_INFO_STREAM(this->get_logger(), "Last latency: N/A");
             }
@@ -138,16 +138,17 @@ class SensorHealthMonitor : public rclcpp::Node {
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Min latency spread: "
-                        << snapshot.min_latency_spread_ms.value().count());
+                        << snapshot.min_latency_spread_ms.value().count() << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
                     "Max latency spread: "
-                        << snapshot.max_latency_spread_ms.value().count());
+                        << snapshot.max_latency_spread_ms.value().count() << " ms");
 
                 RCLCPP_INFO_STREAM(
                     this->get_logger(),
-                    "Avg latency: " << snapshot.avg_latency_ms.value().count());
+                    "Avg latency: "
+                        << snapshot.avg_latency_ms.value().count() << " ms");
             }
 
             RCLCPP_INFO_STREAM(this->get_logger(), " ");
