@@ -67,7 +67,10 @@ class SensorStateTracker {
         }
     }
 
-    void reset_state() { state = SensorState{}; };
+    void reset_state() {
+        std::lock_guard<std::mutex> guard(shared_state_mutex_);
+        state = SensorState{};
+    };
 
     private:
     SensorState state;
@@ -80,16 +83,7 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
         LifecycleNodeInterface::CallbackReturn;
 
     using State = rclcpp_lifecycle::State;
-    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {
-
-        subscriber_group_ =
-            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
-        timer_group_ =
-            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
-
-        rclcpp::SubscriptionOptions options;
-        options.callback_group = subscriber_group_;
-    }
+    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {}
 
     CallbackReturn on_configure(const State &) override {
         RCLCPP_INFO(get_logger(), "Configuring sensor health monitor");
@@ -112,11 +106,14 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     }
 
     CallbackReturn on_cleanup(const State &) override {
+        this->release_resources_();
+        this->reset_statistics_();
         RCLCPP_INFO(get_logger(), "Cleaning up sensor health monitor");
         return CallbackReturn::SUCCESS;
     }
 
     CallbackReturn on_shutdown(const State &) override {
+        this->release_resources_();
         RCLCPP_INFO(get_logger(), "Shutting down sensor health monitor");
         return CallbackReturn::SUCCESS;
     }
@@ -136,8 +133,10 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
         std::chrono::steady_clock::now()};
 
     void release_resources_() {
-        timer_->cancel();
-        timer_.reset();
+        if (timer_) {
+            timer_->cancel();
+            timer_.reset();
+        }
         subscription_.reset();
     };
 
@@ -148,6 +147,12 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     };
 
     void create_subscription_() {
+        subscriber_group_ =
+            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+
+        rclcpp::SubscriptionOptions options;
+        options.callback_group = subscriber_group_;
+
         auto subscription_callback =
             [this](sensor_msgs::msg::Imu::UniquePtr msg) -> void {
             rclcpp::Time now_stamp = this->get_clock()->now();
@@ -164,6 +169,10 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     };
 
     void create_diagnostic_timer_() {
+
+        timer_group_ =
+            create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+
         auto timer_callback = [this]() -> void {
             auto snapshot = tracker.get_state();
             auto freq = calculate_frequency_(snapshot);
