@@ -91,12 +91,20 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     }
 
     CallbackReturn on_activate(const State &) override {
-        this->reset_statistics_();
-        this->create_subscription_();
-        this->create_diagnostic_timer_();
+        try {
+            this->reset_statistics_();
+            this->create_subscription_();
+            this->create_diagnostic_timer_();
 
-        RCLCPP_INFO(get_logger(), "Activating sensor health monitor");
-        return CallbackReturn::SUCCESS;
+            RCLCPP_INFO(get_logger(), "Activating sensor health monitor");
+            return CallbackReturn::SUCCESS;
+        } catch (const std::exception &e) {
+            RCLCPP_ERROR(get_logger(),
+                         "Failed to activate sensor health monitor (%s)",
+                         e.what());
+            this->release_resources_();
+            return CallbackReturn::FAILURE;
+        }
     }
 
     CallbackReturn on_deactivate(const State &) override {
