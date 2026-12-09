@@ -140,8 +140,6 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     private:
     rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
         callback_handle_;
-    rclcpp::CallbackGroup::SharedPtr subscriber_group_;
-    rclcpp::CallbackGroup::SharedPtr timer_group_;
 
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr subscription_;
     rclcpp::TimerBase::SharedPtr timer_;
