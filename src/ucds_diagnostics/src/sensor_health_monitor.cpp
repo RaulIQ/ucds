@@ -14,6 +14,7 @@
 
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
 
+#include "lifecycle_msgs/msg/state.hpp"
 #include <exception>
 
 using namespace std::chrono_literals;
@@ -85,7 +86,13 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
         LifecycleNodeInterface::CallbackReturn;
 
     using State = rclcpp_lifecycle::State;
-    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {}
+    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {
+        callback_handle_ = add_on_set_parameters_callback(
+            std::bind(&SensorHealthMonitor::parameters_callback, this,
+                      std::placeholders::_1));
+
+        declare_parameter<std::string>("imu_topic", "/imu/data");
+    }
 
     CallbackReturn on_configure(const State &) override {
         RCLCPP_INFO(get_logger(), "Configuring sensor health monitor");
@@ -129,6 +136,8 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     }
 
     private:
+    rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr
+        callback_handle_;
     rclcpp::CallbackGroup::SharedPtr subscriber_group_;
     rclcpp::CallbackGroup::SharedPtr timer_group_;
 
@@ -141,6 +150,34 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
 
     std::chrono::steady_clock::time_point last_report_at_{
         std::chrono::steady_clock::now()};
+
+    rcl_interfaces::msg::SetParametersResult
+    parameters_callback(const std::vector<rclcpp::Parameter> &parameters) {
+        rcl_interfaces::msg::SetParametersResult result;
+        result.successful = false;
+        for (const auto &param : parameters) {
+            if (param.get_name() != "imu_topic") {
+                continue;
+            }
+            const auto state = get_current_state().id();
+            if (state !=
+                    lifecycle_msgs::msg::State::PRIMARY_STATE_UNCONFIGURED &&
+                state != lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE) {
+                result.reason = "imu_topic can only be changed while "
+                                "Unconfigured or Inactive";
+                return result;
+            }
+            try {
+                rclcpp::expand_topic_or_service_name(
+                    param.as_string(), get_name(), get_namespace());
+            } catch (const std::exception &error) {
+                result.reason = error.what();
+                return result;
+            }
+        }
+        result.successful = true;
+        return result;
+    }
 
     void release_resources_() {
         if (timer_) {
@@ -169,7 +206,8 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
             tracker.record_message(is_valid, latency_ms);
         };
         subscription_ = this->create_subscription<sensor_msgs::msg::Imu>(
-            "/imu/data", rclcpp::SensorDataQoS(), subscription_callback);
+            get_parameter("imu_topic").as_string(), rclcpp::SensorDataQoS(),
+            subscription_callback);
     };
 
     void create_diagnostic_timer_() {
