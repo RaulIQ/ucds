@@ -3,15 +3,18 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/imu.hpp"
+#include <rclcpp_components/register_node_macro.hpp>
 
 using namespace std::chrono_literals;
 
 /** Publishes synthetic measurements from a stationary IMU. */
 class MockImuPublisher final : public rclcpp::Node {
     public:
-    MockImuPublisher() : Node("mock_imu_publisher") {
+    explicit MockImuPublisher(const rclcpp::NodeOptions &options)
+        : Node("mock_imu_publisher", options) {
         publisher_ = this->create_publisher<sensor_msgs::msg::Imu>(
             "/imu/data", rclcpp::SensorDataQoS());
+
         auto timer_callback = [this]() -> void {
             sensor_msgs::msg::Imu message;
             message.orientation.x = 0.0;
@@ -36,9 +39,4 @@ class MockImuPublisher final : public rclcpp::Node {
     rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr publisher_;
 };
 
-int main(int argc, char *argv[]) {
-    rclcpp::init(argc, argv);
-    rclcpp::spin(std::make_shared<MockImuPublisher>());
-    rclcpp::shutdown();
-    return 0;
-}
+RCLCPP_COMPONENTS_REGISTER_NODE(MockImuPublisher)

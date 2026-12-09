@@ -11,15 +11,32 @@ find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(diagnostic_msgs REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
+find_package(rclcpp_components REQUIRED)
 
-add_executable(mock_imu_publisher src/mock_imu_publisher.cpp)
-add_executable(sensor_health_monitor src/sensor_health_monitor.cpp)
+add_library(sensor_health_component SHARED
+    src/sensor_health_monitor.cpp
+)
+add_library(mock_imu_component SHARED
+    src/mock_imu_publisher.cpp
+)
 
-ament_target_dependencies(mock_imu_publisher rclcpp sensor_msgs)
-ament_target_dependencies(sensor_health_monitor rclcpp sensor_msgs rclcpp_lifecycle)
+ament_target_dependencies(mock_imu_component rclcpp sensor_msgs rclcpp_components)
+ament_target_dependencies(sensor_health_component rclcpp sensor_msgs rclcpp_lifecycle rclcpp_components)
 
-install(TARGETS mock_imu_publisher DESTINATION lib/${PROJECT_NAME})
-install(TARGETS sensor_health_monitor DESTINATION lib/${PROJECT_NAME})
+install(TARGETS sensor_health_component LIBRARY DESTINATION lib)
+install(TARGETS mock_imu_component LIBRARY DESTINATION lib)
+
+rclcpp_components_register_node(
+    mock_imu_component
+    PLUGIN "MockImuPublisher"
+    EXECUTABLE mock_imu_publisher
+)
+
+rclcpp_components_register_node(
+    sensor_health_component
+    PLUGIN "SensorHealthMonitor"
+    EXECUTABLE sensor_health_monitor
+)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
