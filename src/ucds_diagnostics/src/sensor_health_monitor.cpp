@@ -16,6 +16,7 @@
 
 #include "lifecycle_msgs/msg/state.hpp"
 #include <exception>
+#include <rclcpp_components/register_node_macro.hpp>
 
 using namespace std::chrono_literals;
 
@@ -86,7 +87,8 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
         LifecycleNodeInterface::CallbackReturn;
 
     using State = rclcpp_lifecycle::State;
-    SensorHealthMonitor() : LifecycleNode("sensor_health_monitor") {
+    explicit SensorHealthMonitor(const rclcpp::NodeOptions &options)
+        : LifecycleNode("sensor_health_monitor", options) {
         callback_handle_ = add_on_set_parameters_callback(
             std::bind(&SensorHealthMonitor::parameters_callback, this,
                       std::placeholders::_1));
@@ -312,16 +314,4 @@ class SensorHealthMonitor final : public rclcpp_lifecycle::LifecycleNode {
     }
 };
 
-int main(int argc, char **argv) {
-    rclcpp::init(argc, argv);
-
-    auto node = std::make_shared<SensorHealthMonitor>();
-
-    rclcpp::executors::SingleThreadedExecutor executor{};
-
-    executor.add_node(node->get_node_base_interface());
-    executor.spin();
-
-    rclcpp::shutdown();
-    return 0;
-}
+RCLCPP_COMPONENTS_REGISTER_NODE(SensorHealthMonitor)
