@@ -29,7 +29,9 @@ class MockImuPublisher final : public rclcpp::Node {
             message.linear_acceleration.z = 9.81;
             message.header.stamp = this->get_clock()->now();
             message.header.frame_id = "imu_link";
-            this->publisher_->publish(message);
+
+            auto msg = std::make_unique<sensor_msgs::msg::Imu>(message);
+            this->publisher_->publish(std::move(msg));
         };
         timer_ = this->create_wall_timer(10ms, timer_callback);
     }
